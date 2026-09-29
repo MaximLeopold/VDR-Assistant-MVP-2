@@ -80,6 +80,16 @@ The skills milestone was committed, pushed, and promoted to `Accepted-Developmen
 
 [Project status](project-status.md) owns dated acceptance, artifact tracking state, and remaining housekeeping; [development](development.md#repo-local-codex-skills) owns the accepted workflow procedures.
 
+## September 29: the Streamlit frontend redesign was accepted
+
+The basic MVP interface became a branded, card-based landing experience with stable Q&A, Analyst, Researcher, and Summarize navigation. Q&A remains the implemented VDR-only work mode. The other work modes are visible placeholders with explicit source-boundary notices and no analytical, external-research, or summarization backend.
+
+Cited sources moved into a compact summary directly below each answer, with full safe VDR breadcrumbs. **Evidence** and **Verified quotations** moved into a contextual panel. Case Management & Ingestion was integrated visually while the underlying preparation and ingestion behavior stayed unchanged. The desktop layout keeps conversation and context side by side; narrower viewports stack the contextual panel below the conversation.
+
+The project owner accepted implementation commit `c973377fe0cbcfbd257c3a1a7bbaea3a76ef1b88` after manual UI review. Validation included 136 focused UI tests and the full suite of 1,003 network-blocked offline tests. No live OpenAI Q&A was rerun for this UI-only milestone.
+
+The team-member laptop fallback is now documented for a copied sealed case and its existing OpenAI search resources. It remains a local setup path, not shared hosting, authentication, or role-aware access architecture.
+
 ## Accepted boundaries and future work
 
 The v8 shared-instance suggestion to disable ingestion was provisional. V11 narrowed the operating assumption toward a small number of selected authorized ingestion operators rather than team-wide management access. The milestone sequence and selected-operator requirement are accepted, while the implementation architecture remains open and requires dedicated options analysis and an explicit design decision. Earlier hosting, persistence, and write-coordination proposals do not select technologies or mechanisms. SharePoint integration is a later milestone whose role in the future architecture remains to be designed.

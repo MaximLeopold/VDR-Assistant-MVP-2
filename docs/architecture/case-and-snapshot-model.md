@@ -6,6 +6,8 @@ The case model separates source identity, searchable artifacts, remote indexing 
 
 [The registry](../../src/config/case_registry.py) stores a technical `case_id` and `vdr_folder`. It does not duplicate the manifest's display name, inventory, or store ID. Opening a case requires the configured directory, a valid matching manifest, and a sealed snapshot.
 
+The UI combines each prepared case with a [presentation-only case catalog](../../src/ui/case_catalog.py). Catalog entries may provide a user-facing display name, description, category, transaction label, and color family. This metadata does not alter the technical case ID, manifest, vector-store association, source identity, or publication state; cases without a catalog entry receive safe fallback presentation values. The manifest remains the technical and provenance authority even when the UI uses an approved presentation label such as **Project Logo**.
+
 [Path helpers](../../src/ingestion/paths.py) and [manifest persistence](../../src/ingestion/manifest_persistence.py) derive a sibling assistant directory:
 
 ```text
@@ -68,4 +70,4 @@ Atomic manifest and registry replacement avoids partial file writes but does not
 
 ## Regression anchors
 
-[Manifest v2](../../tests/test_excel_manifest_v2.py), [preprocessing](../../tests/test_excel_preprocessing.py), [snapshot/provenance](../../tests/test_excel_snapshot_provenance.py), [structural validation](../../tests/test_excel_structural_validation.py), [manifest persistence](../../tests/test_manifest_persistence.py), and [registration](../../tests/test_case_registry_registration.py) tests establish the boundaries above.
+[Manifest v2](../../tests/test_excel_manifest_v2.py), [preprocessing](../../tests/test_excel_preprocessing.py), [snapshot/provenance](../../tests/test_excel_snapshot_provenance.py), [structural validation](../../tests/test_excel_structural_validation.py), [manifest persistence](../../tests/test_manifest_persistence.py), [registration](../../tests/test_case_registry_registration.py), and [case catalog](../../tests/test_case_catalog.py) tests establish the boundaries above.

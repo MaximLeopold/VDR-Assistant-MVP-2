@@ -29,6 +29,8 @@ Start the local UI with:
 
 Starting Streamlit is distinct from authorizing live Q&A, association, ingestion, or recovery. Those operations contact OpenAI and require explicit authorization for the relevant data, remote resources, and acceptance scope.
 
+For the tested local-laptop fallback using an existing published snapshot and vector store, follow the [team-member setup guide](team-member-fallback-setup.md). That route does not provide shared hosting, authentication, or role-aware access.
+
 ## Offline validation
 
 Use synthetic fixtures and fake credentials. [Tests](../tests/) exercise clients through mocks and, for SDK retry behavior, `httpx.MockTransport`. Do not assume that a test is offline merely because pytest launched.
@@ -68,7 +70,8 @@ Use a unique disposable writable temporary location outside the repository/raw V
 | Release, quotations, Structured | [Q&A support](../tests/test_qa_chain_quotes.py), [presentations](../tests/test_qa_chain_presentations.py), [quote verifier](../tests/test_quote_verifier.py), [selection verifier](../tests/test_evidence_selection_verifier.py) |
 | Recovery and transport policy | [recovery](../tests/test_ingestion_recovery.py), [retry policy](../tests/test_ingestion_retry_policy.py), [candidate identity](../tests/test_retry_authorization.py) |
 | Excel/snapshots | [preprocessing](../tests/test_excel_preprocessing.py), [parser recovery](../tests/test_excel_parser_recovery.py), [upload targets](../tests/test_excel_upload_targets.py), [snapshot provenance](../tests/test_excel_snapshot_provenance.py), [structural validation](../tests/test_excel_structural_validation.py) |
-| Publication and UI | [readiness](../tests/test_case_readiness.py), [registration](../tests/test_case_registry_registration.py), [case selection](../tests/test_case_selection.py), [new-case UI](../tests/test_new_case_setup_ui.py) |
+| Publication and registration | [readiness](../tests/test_case_readiness.py), [registration](../tests/test_case_registry_registration.py) |
+| Application navigation and UI | [navigation](../tests/test_ui_navigation.py), [case catalog](../tests/test_case_catalog.py), [case selection](../tests/test_case_selection.py), [chat UI](../tests/test_chat_ui.py), [new-case UI](../tests/test_new_case_setup_ui.py) |
 
 Match validation to the change. Use focused tests for scoped changes; run the full suite only when the change and regression risk justify it. Ingestion/Q&A contract changes need relevant regressions and, before product acceptance, authorized live checks where retrieval/remote behavior matters. Documentation-only changes need factual review, relative-link checks, and whitespace/diff inspection; they do not require live operations or a full runtime suite.
 

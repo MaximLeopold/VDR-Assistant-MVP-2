@@ -6,8 +6,10 @@ This README is the project entry point. The [maintained documentation](docs/proj
 
 ## Current capabilities
 
-- **Case-based Q&A:** select a prepared case from the local registry, ask questions, and use recent conversation context for follow-ups. Switching cases resets chat state.
-- **Verified supporting evidence:** answers include citations and require at least one verified **Best** excerpt. Quotations are optional; verified Additional context and optional Structured figures/tables may also be shown.
+- **Branded case landing:** every session begins on a VDR landing page. Prepared cases appear as cards with presentation metadata, publication status, last-updated date, and an **Open VDR Workspace** action.
+- **Stable work-mode navigation:** the active workspace exposes Q&A, Analyst, Researcher, and Summarize. Q&A is the implemented VDR-only mode; the other modes are visible placeholders with explicit source-boundary notices.
+- **Case-based Q&A:** select a prepared case, ask questions, and use recent conversation context for follow-ups. Switching cases resets chat state.
+- **Verified supporting evidence:** answers include citations and require at least one verified **Best** excerpt. A compact cited-source summary appears directly below each released answer, with the first three sources visible and any remainder expandable. Full safe VDR breadcrumbs preserve source context, while **Evidence** and **Verified quotations** appear in a contextual panel.
 - **Controlled publication:** prepared cases use Manifest v2. Publication/registration requires 100% readiness of required searchable targets and produces a sealed, frozen snapshot.
 
 ## High-level architecture
@@ -42,6 +44,8 @@ The accepted Excel Searchable Knowledge and Resilient Ingestion & Recovery miles
 - **86/86 required searchable targets completed** in full-VDR live ingestion acceptance.
 - **Live Excel workbook/worksheet retrieval and citations accepted.**
 
+The Streamlit frontend redesign was accepted by the project owner on **29 September 2026** at implementation commit `c973377fe0cbcfbd257c3a1a7bbaea3a76ef1b88`. Validation included **1,003 network-blocked offline tests** and manual review of the landing page, workspace navigation, placeholder modes, case-management route, source/evidence layout, and responsive behavior. No new live OpenAI Q&A was run for this UI-only milestone.
+
 These are dated milestone results, not continuously rerun guarantees. [Project status](docs/project-status.md) owns the authoritative acceptance record and identifies `Accepted-Development-Baseline` as the accepted product baseline.
 
 ## Local setup and run
@@ -63,7 +67,7 @@ Start the application:
 & .\.venv\Scripts\python.exe -m streamlit run app/main.py --server.address 127.0.0.1
 ```
 
-Select a registered case, or use **Prepare new case** for operator preparation. Q&A, store association, uploads, and remote recovery contact OpenAI; use only explicitly authorized data, resources, and operations. Keep credentials, real VDR material, private paths, resource IDs, and local manifest/registry data out of Git.
+On the landing page, find a registered case and select **Open VDR Workspace**. For operator preparation and ingestion, use **Case Management & Ingestion** and then **Open Case Management**. Q&A, store association, uploads, and remote recovery contact OpenAI; use only explicitly authorized data, resources, and operations. Keep credentials, real VDR material, private paths, resource IDs, and local manifest/registry data out of Git.
 
 ## Current limitations
 
@@ -71,7 +75,10 @@ Select a registered case, or use **Prepare new case** for operator preparation. 
 - One writer per case is an operational assumption, not a technical lock. Atomic local JSON replacement does not provide multi-user transactions.
 - No partial publication or automatic synchronization of registered snapshots; source changes require a fresh snapshot.
 - Claim-level grounding and evidence-formatting/whitespace preservation remain explicitly deferred Q&A issues.
-- Compare and Summarize remain placeholders. Other known limitations and future design candidates are tracked in [project status](docs/project-status.md).
+- Analyst, Researcher, and Summarize are visible placeholders, not implemented product workflows.
+- The case-management route is visible in the local MVP, but authentication and role-aware access enforcement are not implemented.
+- Case-card presentation metadata is currently code-defined; unknown cases use safe fallback labels.
+- Other known limitations and future design candidates are tracked in [project status](docs/project-status.md).
 
 ## Roadmap
 
@@ -90,6 +97,7 @@ The accepted product requirement restricts ingestion and case management to sele
 | [Q&A architecture](docs/architecture/qa-architecture.md) | How retrieval, evidence verification, and answer release work |
 | [Ingestion architecture](docs/architecture/ingestion-architecture.md) | How upload, recovery, and readiness work |
 | [Case and snapshot model](docs/architecture/case-and-snapshot-model.md) | How manifests, worksheet provenance, and publication work |
+| [Team-member fallback setup](docs/team-member-fallback-setup.md) | Local Windows setup for an existing published case and its existing OpenAI search resources |
 | [Decision records](docs/decisions/) | Why the accepted architecture was chosen |
 | [Project history](docs/project-history.md) | Evolution, lessons, and rejected or superseded approaches |
 

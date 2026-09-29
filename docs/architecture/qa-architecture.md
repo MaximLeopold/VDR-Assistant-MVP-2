@@ -39,7 +39,9 @@ There are at most three application-level model stages on this path. That count 
 
 ## Display, replay, and provenance
 
-[Chat rendering](../../src/ui/chat.py) retains source/evidence payloads for replay. [The source sidebar](../../src/ui/source_panel.py) lists citations, while central evidence focuses on useful verified excerpts or Structured content. For sources with completed support selection, original/raw passage navigation shows stored passages mapped to selected verified Best/Additional excerpts; it does not guarantee that every retrieved search passage is surfaced in the UI. Normalization of selected excerpts can still affect whitespace and table/line-break formatting.
+[Chat rendering](../../src/ui/chat.py) retains structured answer, citation, evidence, and quotation payloads for replay. Each released answer has a compact cited-source summary directly beneath it. The first three cited sources are visible, and any remainder is available through one expander. Presentation breadcrumbs prefix the safe source path with the active VDR display name without changing source identity.
+
+Selecting an eligible source associates [the contextual panel](../../src/ui/source_panel.py) with the current or historical answer. The panel contains **Evidence** and **Verified quotations**. Evidence retains the Evidence, Structured, and Original retrieved passages views. Cited sources without verified material remain citations but are not presented as verified support. For sources with completed support selection, original-passage navigation shows stored passages mapped to selected verified Best/Additional excerpts; it does not guarantee that every retrieved search passage is surfaced in the UI. Normalization of selected excerpts can still affect whitespace and table/line-break formatting.
 
 Excel citations map the remote artifact ID back to original workbook path and worksheet identity, as described in the [case/snapshot model](case-and-snapshot-model.md). Raw workbook bytes and local proxies are not reopened to verify a normal Q&A answer. The local directory and sealed manifest are nevertheless still needed to open the case.
 
@@ -50,4 +52,4 @@ Excel citations map the remote artifact ID back to original workbook path and wo
 - [Primary File Search](../../tests/test_openai_file_search.py) and [citation resolution](../../tests/test_citation_resolver.py).
 - [Release/selector tests](../../tests/test_qa_chain_quotes.py): provisional answer, fail-closed support, optional quotations, exact passage identity, cited-only scope.
 - [Structured tests](../../tests/test_qa_chain_presentations.py): optional failure and independently verified presentation.
-- [Excel provenance/replay](../../tests/test_excel_snapshot_provenance.py) and [chat UI](../../tests/test_chat_ui.py).
+- [Excel provenance/replay](../../tests/test_excel_snapshot_provenance.py), [navigation](../../tests/test_ui_navigation.py), [case catalog](../../tests/test_case_catalog.py), and [chat UI](../../tests/test_chat_ui.py).
