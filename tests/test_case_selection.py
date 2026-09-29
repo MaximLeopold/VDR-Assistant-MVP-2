@@ -203,29 +203,39 @@ def test_invalid_case_cannot_supply_qa_inputs() -> None:
 
 
 class FakeCaseSelectionStreamlit:
-    def __init__(self, selected_case_id=None, open_clicked=False):
-        self.selected_case_id = selected_case_id
-        self.open_clicked = open_clicked
-        self.formatted_options = []
-        self.subheaders = []
+    def __init__(self, open_case_id=None):
+        self.open_case_id = open_case_id
+        self.markdown_calls = []
+        self.button_calls = []
 
-    def subheader(self, body):
-        self.subheaders.append(body)
+    def __enter__(self):
+        return self
 
-    def caption(self, body):
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def columns(self, spec, **kwargs):
+        count = spec if isinstance(spec, int) else len(spec)
+        return [self for _ in range(count)]
+
+    def container(self, **kwargs):
+        return self
+
+    def markdown(self, body, **kwargs):
+        self.markdown_calls.append(body)
+
+    def info(self, body):
         pass
 
-    def selectbox(self, label, options, **kwargs):
-        self.formatted_options = [
-            kwargs["format_func"](case_id) for case_id in options
-        ]
-        return self.selected_case_id
-
     def button(self, label, **kwargs):
-        return self.open_clicked
+        self.button_calls.append((label, kwargs))
+        return (
+            kwargs.get("key") == f"open-case-{self.open_case_id}"
+            and not kwargs.get("disabled", False)
+        )
 
 
-def test_selector_requires_explicit_open_and_displays_manifest_name(
+def test_case_cards_require_explicit_open_and_display_manifest_name(
     monkeypatch,
 ) -> None:
     valid = prepared_case("case-a", "Manifest Case A", "vs_a")
@@ -234,39 +244,42 @@ def test_selector_requires_explicit_open_and_displays_manifest_name(
         vdr_folder=Path("missing") / "VDR",
         error="The configured VDR folder is unavailable.",
     )
-    fake_st = FakeCaseSelectionStreamlit("case-a", open_clicked=False)
+    fake_st = FakeCaseSelectionStreamlit()
     monkeypatch.setattr(case_selection, "st", fake_st)
 
     assert case_selection.render_case_selection([valid, invalid]) is None
-    assert fake_st.formatted_options == [
-        "Manifest Case A",
-        "case-b — configuration issue",
-    ]
+    rendered = "\n".join(fake_st.markdown_calls)
+    assert "Manifest Case A" in rendered
+    assert "case-b" in rendered
+    assert any(
+        call[1]["key"] == "open-case-case-b" and call[1]["disabled"]
+        for call in fake_st.button_calls
+    )
 
-    fake_st.open_clicked = True
+    fake_st.open_case_id = "case-a"
     assert case_selection.render_case_selection([valid, invalid]) is valid
 
 
 class FakeSidebar:
     def __init__(self):
-        self.success_calls = []
+        self.markdown_calls = []
         self.button_labels = []
 
-    def header(self, body):
+    def image(self, *args, **kwargs):
         pass
 
-    def success(self, body):
-        self.success_calls.append(body)
+    def caption(self, body):
+        pass
 
-    def selectbox(self, label, options, **kwargs):
-        return "qa"
+    def markdown(self, body):
+        self.markdown_calls.append(body)
 
     def divider(self):
         pass
 
     def button(self, label, **kwargs):
         self.button_labels.append(label)
-        return label == "Close case"
+        return False
 
 
 class FakeSidebarStreamlit:
@@ -280,13 +293,22 @@ def test_active_sidebar_shows_case_name_without_vector_store_override(
     fake_st = FakeSidebarStreamlit()
     monkeypatch.setattr(sidebar, "st", fake_st)
 
-    mode, reset_chat, close_case = sidebar.render_sidebar("Manifest Case A")
+    actions = sidebar.render_sidebar("Manifest Case A", "qa")
 
-    assert mode == "qa"
-    assert reset_chat is False
-    assert close_case is True
-    assert fake_st.sidebar.success_calls == ["Manifest Case A"]
-    assert fake_st.sidebar.button_labels == ["Reset chat", "Close case"]
+    assert actions.work_mode == "qa"
+    assert actions.reset_chat is False
+    assert actions.show_landing is False
+    assert actions.show_management is False
+    assert "**Manifest Case A**" in fake_st.sidebar.markdown_calls
+    assert fake_st.sidebar.button_labels == [
+        "← All VDRs",
+        "Q&A",
+        "Analyst",
+        "Researcher",
+        "Summarize",
+        "Case Management & Ingestion",
+        "Reset Q&A conversation",
+    ]
 
 
 def test_streamlit_gate_opens_with_manifest_owned_case_inputs(
@@ -310,14 +332,11 @@ def test_streamlit_gate_opens_with_manifest_owned_case_inputs(
     app = AppTest.from_file("app/main.py").run()
     assert len(app.exception) == 0
     assert len(app.chat_input) == 0
-    assert app.selectbox[0].label == "Prepared case"
-
-    app.selectbox[0].select("case-a").run()
-    button_with_label(app, "Open case").click().run()
+    button_with_label(app, "Open VDR Workspace").click().run()
 
     assert len(app.exception) == 0
     assert len(app.chat_input) == 1
-    assert any(message.value == "Manifest Case A" for message in app.success)
+    assert any("Manifest Case A" in message.value for message in app.markdown)
     active = app.session_state["active_case"]
     assert active.vector_store_id == "vs_case_a"
     assert active.manifest.case_name == "Manifest Case A"
@@ -342,7 +361,7 @@ def test_streamlit_missing_registry_blocks_chat(
     assert any("could not be found" in error.value for error in app.error)
 
 
-def test_streamlit_invalid_selected_case_blocks_chat_and_qa(
+def test_streamlit_invalid_case_card_blocks_chat_and_qa(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
@@ -365,11 +384,10 @@ def test_streamlit_invalid_selected_case_blocks_chat_and_qa(
     )
 
     app = AppTest.from_file("app/main.py").run()
-    app.selectbox[0].select("invalid-case").run()
-    button_with_label(app, "Open case").click().run()
 
     assert len(app.exception) == 0
     assert len(app.chat_input) == 0
     assert qa_calls == []
-    assert any("cannot be opened" in error.value for error in app.error)
-    assert any(button.label == "Close case" for button in app.button)
+    open_button = button_with_label(app, "Open VDR Workspace")
+    assert open_button.disabled is True
+    assert any("Needs attention" in item.value for item in app.markdown)

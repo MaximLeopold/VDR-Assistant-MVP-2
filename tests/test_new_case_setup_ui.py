@@ -101,6 +101,15 @@ def input_with_label(app: AppTest, label: str):
     return next(widget for widget in app.text_input if widget.label == label)
 
 
+def open_case_management(app: AppTest) -> AppTest:
+    return button_with_label(app, "Open Case Management").click().run()
+
+
+def start_case_preparation(app: AppTest) -> AppTest:
+    open_case_management(app)
+    return button_with_label(app, "Prepare a new VDR case").click().run()
+
+
 def test_streamlit_recovery_after_session_loss_and_explicit_same_id_attach(
     tmp_path, monkeypatch
 ):
@@ -128,7 +137,7 @@ def test_streamlit_recovery_after_session_loss_and_explicit_same_id_attach(
             new_case_ui.SETUP_CASE_ID_KEY: "candidate",
         }.items():
             app.session_state[key] = value
-        return app.run()
+        return app.run(timeout=10)
 
     app = fresh_session()
     assert not app.exception
@@ -212,9 +221,9 @@ def test_phase1_streamlit_flow_uses_fake_client_and_does_not_register(
 
     app = AppTest.from_file("app/main.py").run()
     assert len(app.exception) == 0
-    assert button_with_label(app, "Prepare new case") is not None
+    assert button_with_label(app, "Open Case Management") is not None
 
-    button_with_label(app, "Prepare new case").click().run()
+    start_case_preparation(app)
     assert len(app.exception) == 0
     assert len(app.chat_input) == 0
     assert fake_client.vector_stores.retrieve_calls == []
@@ -250,11 +259,11 @@ def test_phase1_streamlit_flow_uses_fake_client_and_does_not_register(
     assert any("vs_new...ase" in element.value for element in app.markdown)
     assert len(app.chat_input) == 0
 
-    button_with_label(app, "Return to case selection").click().run()
+    button_with_label(app, "Return to Case Management").click().run()
 
     assert len(app.exception) == 0
-    assert app.selectbox[0].options == ["Existing Case"]
-    assert all(button.label != "Open case" for button in app.button)
+    assert any("Existing Case" in item.value for item in app.markdown)
+    assert len(app.chat_input) == 0
 
 
 def test_active_case_never_shows_setup_action(
@@ -280,12 +289,11 @@ def test_active_case_never_shows_setup_action(
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "test-key")
 
     app = AppTest.from_file("app/main.py").run()
-    app.selectbox[0].select("existing").run()
-    button_with_label(app, "Open case").click().run()
+    button_with_label(app, "Open VDR Workspace").click().run()
 
     assert len(app.exception) == 0
     assert len(app.chat_input) == 1
-    assert all(button.label != "Prepare new case" for button in app.button)
+    assert all(button.label != "Prepare a new VDR case" for button in app.button)
 
 
 def test_phase2_streamlit_flow_previews_uploads_and_registers_with_fake_client(
@@ -310,7 +318,7 @@ def test_phase2_streamlit_flow_previews_uploads_and_registers_with_fake_client(
     monkeypatch.setattr(new_case_ui, "get_openai_client", lambda: fake_client)
 
     app = AppTest.from_file("app/main.py").run()
-    button_with_label(app, "Prepare new case").click().run()
+    start_case_preparation(app)
     input_with_label(app, "Local VDR folder").input(str(new_vdr))
     input_with_label(app, "Technical case ID").input("CASE-B")
     app.run()
@@ -353,9 +361,9 @@ def test_phase2_streamlit_flow_previews_uploads_and_registers_with_fake_client(
         "vdr_folder": new_vdr.resolve().as_posix(),
     }
 
-    button_with_label(app, "Return to case selection").click().run()
+    button_with_label(app, "Return to Case Management").click().run()
     assert len(app.exception) == 0
-    assert "Project B" in app.selectbox[0].options
+    assert any("Project B" in item.value for item in app.markdown)
     assert len(app.chat_input) == 0
 
 
@@ -385,7 +393,7 @@ def test_restart_resume_reuses_associated_manifest_and_preview_is_read_only(
     monkeypatch.setattr(new_case_ui, "get_openai_client", factory)
 
     app = AppTest.from_file("app/main.py").run()
-    button_with_label(app, "Prepare new case").click().run()
+    start_case_preparation(app)
     input_with_label(app, "Local VDR folder").input(str(new_vdr))
     input_with_label(app, "Technical case ID").input("CASE-C")
     app.run()
@@ -425,7 +433,7 @@ def test_excel_only_streamlit_preparation_exclusion_and_registration(
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "offline-test")
     monkeypatch.setattr(new_case_ui, "get_openai_client", lambda: client)
     app = AppTest.from_file("app/main.py").run()
-    button_with_label(app, "Prepare new case").click().run()
+    start_case_preparation(app)
     input_with_label(app, "Local VDR folder").input(str(root))
     input_with_label(app, "Technical case ID").input("excel-case")
     app.run()

@@ -338,6 +338,7 @@ def test_render_answer_uses_safe_source_level_evidence_expander(
     ]
     assert fake_st.caption_calls == [
         chat.SYNTHESIZED_ANSWER_CAPTION,
+        "2 cited sources",
         "Additional context 1",
         "Best supporting passage",
         "Additional retrieved context 1",
@@ -865,7 +866,10 @@ def test_completed_source_without_raw_evidence_has_no_central_expander(
 
     assert fake_st.expander_labels == []
     assert fake_st.tabs_calls == []
-    assert fake_st.markdown_calls == ["Supported answer"]
+    assert fake_st.markdown_calls == [
+        "Supported answer",
+        "📄 No retrieval.pdf",
+    ]
 
 
 def test_completed_raw_view_maps_roles_to_full_passages_once(monkeypatch) -> None:
@@ -1034,7 +1038,10 @@ def test_empty_historical_passage_is_stored_but_has_no_central_expander(
     assert fake_st.code_calls == []
     assert fake_st.expander_labels == []
     assert answer.sources[0].evidence == [" \t\r\n "]
-    assert fake_st.caption_calls == [chat.SYNTHESIZED_ANSWER_CAPTION]
+    assert fake_st.caption_calls == [
+        chat.SYNTHESIZED_ANSWER_CAPTION,
+        "1 cited source",
+    ]
 
 
 def test_source_without_evidence_has_no_evidence_expander(monkeypatch) -> None:
@@ -1337,17 +1344,79 @@ class FakeSidebar:
         pass
 
 
-def test_sidebar_remains_citation_only(monkeypatch) -> None:
-    sidebar = FakeSidebar()
-    monkeypatch.setattr(source_panel.st, "sidebar", sidebar)
+def test_contextual_panel_renders_evidence_without_duplicate_sources(
+    monkeypatch,
+) -> None:
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(chat, "st", fake_st)
+    monkeypatch.setattr(source_panel, "st", fake_st)
 
-    source_panel.render_source_panel(structured_answer())
+    source_panel.render_source_panel(
+        structured_answer(),
+        active_case_name="Project Logo",
+    )
 
-    rendered = "\n".join(sidebar.info_calls)
-    assert "VDR → Finance → Annual Report.pdf" in rendered
-    assert "VDR → Legal → Agreement.pdf" in rendered
-    assert "First ranked passage" not in rendered
-    assert "file-A" not in rendered
+    assert "### Evidence" in fake_st.markdown_calls
+    assert "### Verified quotations" in fake_st.markdown_calls
+    assert "Project Logo → Finance → Annual Report.pdf" in fake_st.expander_labels
+    assert not any(body == "### Sources" for body in fake_st.markdown_calls)
+    assert "First ranked passage\nwith Unicode €42.6 million" in [
+        text for text, _ in fake_st.text_calls
+    ]
+
+
+def test_cited_sources_show_first_three_and_expand_remainder(
+    monkeypatch,
+) -> None:
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(chat, "st", fake_st)
+    sources = [
+        SourceReference(
+            file_id=f"file-{index}",
+            display_name=f"VDR → Folder {index} → Document {index}.pdf",
+        )
+        for index in range(1, 6)
+    ]
+    answer = VDRAnswer(
+        answer="Supported answer",
+        sources=sources,
+        source_files=[source.display_name for source in sources],
+    )
+
+    chat.render_cited_sources(answer, active_case_name="Project Logo")
+
+    assert "5 cited sources" in fake_st.caption_calls
+    assert fake_st.expander_labels == ["Show 2 more"]
+    rendered_paths = [
+        body for body in fake_st.markdown_calls if body.startswith("📄 ")
+    ]
+    assert rendered_paths == [
+        f"📄 Project Logo → Folder {index} → Document {index}.pdf"
+        for index in range(1, 6)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("display_name", "case_name", "expected"),
+    [
+        (
+            "VDR → 02 Finances → Forecast.xlsx",
+            "Project Logo",
+            "Project Logo → 02 Finances → Forecast.xlsx",
+        ),
+        (
+            "Project Logo → Legal → SPA.pdf",
+            "Project Logo",
+            "Project Logo → Legal → SPA.pdf",
+        ),
+        ("Standalone.pdf", "Project Logo", "Project Logo → Standalone.pdf"),
+        ("Standalone.pdf", None, "Standalone.pdf"),
+    ],
+)
+def test_source_breadcrumb_includes_case_and_full_resolved_path(
+    display_name, case_name, expected,
+) -> None:
+    assert chat.format_source_breadcrumb(display_name, case_name) == expected
 
 
 @pytest.mark.parametrize("replay", [False, True])
@@ -1356,9 +1425,8 @@ def test_mixed_sources_keep_all_citations_but_only_useful_central_evidence(
     monkeypatch, replay, empty_status,
 ) -> None:
     fake_st = FakeStreamlit()
-    sidebar = FakeSidebar()
     monkeypatch.setattr(chat, "st", fake_st)
-    monkeypatch.setattr(source_panel.st, "sidebar", sidebar)
+    monkeypatch.setattr(source_panel, "st", fake_st)
 
     def fail_api(*args, **kwargs):
         pytest.fail("Rendering and replay must not create an OpenAI client")
@@ -1392,16 +1460,20 @@ def test_mixed_sources_keep_all_citations_but_only_useful_central_evidence(
     original = answer.model_dump(mode="json")
 
     if replay:
-        chat.render_chat_history([chat.build_assistant_message(answer)])
+        chat.render_chat_history(
+            [chat.build_assistant_message(answer)],
+            include_support=False,
+        )
     else:
-        chat.render_answer(answer)
+        chat.render_answer(answer, include_support=False)
     source_panel.render_source_panel(answer)
 
-    assert fake_st.expander_labels == [
-        f"Retrieved evidence — {source.display_name}"
-        for source in [best, additional, structured]
+    evidence_expanders = [
+        label for label in fake_st.expander_labels if label != "Show 1 more"
     ]
-    assert sidebar.info_calls == [f"📄 {name}" for name in answer.source_files]
+    assert evidence_expanders == [
+        source.display_name for source in [best, additional, structured]
+    ]
     assert ("Complementary context.", {"width": "stretch"}) in fake_st.text_calls
     assert fake_st.metric_calls
     assert fake_st.table_calls
@@ -1411,9 +1483,9 @@ def test_mixed_sources_keep_all_citations_but_only_useful_central_evidence(
     disclosure_index = fake_st.events.index(
         ("markdown", chat.FORMATTED_SOURCE_EXCERPTS_DISCLOSURE)
     )
-    assert fake_st.events.index(("markdown", "**Evidence**")) < disclosure_index
+    assert fake_st.events.index(("markdown", "### Evidence")) < disclosure_index
     assert disclosure_index < fake_st.events.index(
-        ("expander", fake_st.expander_labels[0])
+        ("expander", evidence_expanders[0])
     )
 
 

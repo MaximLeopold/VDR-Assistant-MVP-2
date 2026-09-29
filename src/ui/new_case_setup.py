@@ -560,7 +560,7 @@ def _render_complete(state: MutableMapping) -> None:
             state[SETUP_STEP_KEY] = "upload_preview"
             st.rerun()
     with return_column:
-        if st.button("Return to case selection", key="finish_new_case_setup"):
+        if st.button("Return to Case Management", key="finish_new_case_setup"):
             _cancel_setup(state)
 
 
@@ -689,7 +689,7 @@ def _render_upload_preview(state: MutableMapping) -> None:
         plan = prepare_manifest_upload(vdr_folder)
     except UploadPreparationError as error:
         st.error(str(error))
-        if st.button("Return to case selection", key="cancel_upload_preparation"):
+        if st.button("Return to Case Management", key="cancel_upload_preparation"):
             _cancel_setup(state)
         return
     st.subheader("Step 5 ? Ingestion preview")
@@ -732,7 +732,7 @@ def _render_upload_preview(state: MutableMapping) -> None:
         st.warning(
             "The case is not ready for registration. Resolve candidate issues before continuing."
         )
-    if st.button("Return to case selection", key="leave_empty_upload_plan"):
+    if st.button("Return to Case Management", key="leave_empty_upload_plan"):
         _cancel_setup(state)
 
 
@@ -845,7 +845,7 @@ def _render_upload_result(state: MutableMapping) -> None:
             state[SETUP_STEP_KEY] = "upload_preview"
             st.rerun()
 
-    if st.button("Return to case selection", key="leave_upload_result"):
+    if st.button("Return to Case Management", key="leave_upload_result"):
         _cancel_setup(state)
 
 
@@ -919,10 +919,10 @@ def _render_registered_complete(state: MutableMapping) -> None:
     st.subheader("Step 8 — Case preparation complete")
     st.success(f"Case {case_id} is registered and ready for selection.")
     st.info(
-        "Return to the startup selector or restart Streamlit. The new case "
-        "will not be activated automatically in this session."
+        "Return to Case Management. The new case will appear on the VDR "
+        "landing page after the application refreshes its case registry."
     )
-    if st.button("Return to case selection", key="finish_registered_case"):
+    if st.button("Return to Case Management", key="finish_registered_case"):
         _cancel_setup(state)
 
 
@@ -935,7 +935,7 @@ def render_new_case_setup(
 ) -> None:
     """Render the staged preparation flow without activating a Q&A case."""
 
-    st.header("Prepare a new VDR case")
+    st.header("Controlled VDR preparation")
     st.caption(
         "Prepare a reviewed local manifest, associate a manually created empty "
         "vector store, upload sequentially, and register the ready case."

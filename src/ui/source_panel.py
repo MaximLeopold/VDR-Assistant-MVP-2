@@ -1,31 +1,30 @@
-"""Source panel UI components.
-
-This module should render citations, source files, and validation warnings.
-"""
-
-"""Source panel UI components for Streamlit."""
+"""Contextual support panel for the selected Q&A answer."""
 
 import streamlit as st
 
 from src.schemas.answer import VDRAnswer
+from src.ui.chat import render_contextual_support
 
 
-def render_source_panel(answer: VDRAnswer | None) -> None:
-    """Render source files and warnings in the sidebar."""
+def render_source_panel(
+    answer: VDRAnswer | None,
+    *,
+    active_case_name: str | None = None,
+    selected_source_index: int | None = None,
+) -> None:
+    """Render evidence and quotations in the current page container."""
 
-    st.sidebar.subheader("Sources")
+    with st.container(border=True, key="support-panel"):
+        st.caption("ANSWER SUPPORT")
+        if answer is None:
+            st.markdown("### Evidence")
+            st.caption("Evidence will appear after the first answer.")
+            st.markdown("### Verified quotations")
+            st.caption("Verified quotations will appear when available.")
+            return
 
-    if answer is None:
-        st.sidebar.caption("Sources will appear after the first answer.")
-        return
-
-    if answer.source_files:
-        for source_file in answer.source_files:
-            st.sidebar.info(f"📄 {source_file}")
-    else:
-        st.sidebar.caption("No sources returned.")
-
-    if answer.warnings:
-        st.sidebar.subheader("Warnings")
-        for warning in answer.warnings:
-            st.sidebar.warning(warning)
+        render_contextual_support(
+            answer,
+            active_case_name=active_case_name,
+            selected_source_index=selected_source_index,
+        )

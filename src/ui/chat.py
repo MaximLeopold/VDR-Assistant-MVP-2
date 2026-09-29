@@ -1,5 +1,6 @@
 """Chat UI components for the VDR Assistant."""
 
+from html import escape
 import re
 
 from pydantic import ValidationError
@@ -14,6 +15,7 @@ from src.presentation.evidence_text import (
 from src.schemas.answer import VDRAnswer
 from src.schemas.evidence import SourceReference
 from src.schemas.evidence_presentation import VerifiedEvidencePresentation
+from src.ui.navigation import select_support
 
 
 SYNTHESIZED_ANSWER_CAPTION = "Synthesized from cited VDR evidence."
@@ -87,6 +89,120 @@ def build_assistant_message(answer: VDRAnswer) -> dict:
         "content": answer.answer,
         "vdr_answer": answer.model_dump(mode="json"),
     }
+
+
+def format_source_breadcrumb(
+    display_name: str,
+    active_case_name: str | None,
+) -> str:
+    """Prefix a safe resolved source path with the active VDR display name."""
+
+    normalized = display_name.strip() or "Unknown source"
+    if not active_case_name:
+        return normalized
+    if normalized == "VDR":
+        return active_case_name
+    if normalized.startswith("VDR →"):
+        return active_case_name + normalized[len("VDR") :]
+    if normalized.startswith(active_case_name):
+        return normalized
+    return f"{active_case_name} → {normalized}"
+
+
+def _cited_source_entries(
+    answer: VDRAnswer,
+) -> list[tuple[str, int | None]]:
+    candidates: list[tuple[str, int | None]]
+    if answer.sources:
+        candidates = [
+            (source.display_name, index)
+            for index, source in enumerate(answer.sources)
+        ]
+    else:
+        candidates = [(name, None) for name in answer.source_files]
+
+    entries: list[tuple[str, int | None]] = []
+    seen: set[str] = set()
+    for display_name, source_index in candidates:
+        key = display_name.strip().casefold()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        entries.append((display_name, source_index))
+    return entries
+
+
+def _render_cited_source_row(
+    display_name: str,
+    *,
+    active_case_name: str | None,
+    answer_key: str,
+    source_index: int | None,
+    message_index: int | None,
+    selectable: bool,
+) -> None:
+    breadcrumb = format_source_breadcrumb(display_name, active_case_name)
+    if selectable and message_index is not None and source_index is not None:
+        path_column, action_column = st.columns(
+            [5, 1.25],
+            vertical_alignment="center",
+        )
+        with path_column:
+            st.markdown(f"📄 {escape(breadcrumb)}")
+        with action_column:
+            if st.button(
+                "View evidence",
+                key=f"support-{answer_key}-{source_index}",
+                width="stretch",
+            ):
+                select_support(
+                    st.session_state,
+                    message_index=message_index,
+                    source_index=source_index,
+                )
+                st.rerun()
+        return
+
+    st.markdown(f"📄 {escape(breadcrumb)}")
+
+
+def render_cited_sources(
+    answer: VDRAnswer,
+    *,
+    active_case_name: str | None = None,
+    answer_key: str = "vdr-answer-current",
+    message_index: int | None = None,
+    selectable: bool = False,
+) -> None:
+    """Render a compact answer-level citation summary."""
+
+    entries = _cited_source_entries(answer)
+    if not entries:
+        return
+
+    with st.container(key=f"vdr-cited-sources-{answer_key}"):
+        noun = "source" if len(entries) == 1 else "sources"
+        st.caption(f"{len(entries)} cited {noun}")
+        for display_name, source_index in entries[:3]:
+            _render_cited_source_row(
+                display_name,
+                active_case_name=active_case_name,
+                answer_key=answer_key,
+                source_index=source_index,
+                message_index=message_index,
+                selectable=selectable,
+            )
+        if len(entries) > 3:
+            with st.expander(f"Show {len(entries) - 3} more"):
+                for display_name, source_index in entries[3:]:
+                    _render_cited_source_row(
+                        display_name,
+                        active_case_name=active_case_name,
+                        answer_key=answer_key,
+                        source_index=source_index,
+                        message_index=message_index,
+                        selectable=selectable,
+                    )
 
 
 def _markdown_row_cells(line: str) -> list[str] | None:
@@ -629,7 +745,13 @@ def _render_evidence_views(source: SourceReference) -> None:
 
 
 def _render_answer_content(
-    answer: VDRAnswer, *, answer_key: str = "vdr-answer-current"
+    answer: VDRAnswer,
+    *,
+    answer_key: str = "vdr-answer-current",
+    active_case_name: str | None = None,
+    message_index: int | None = None,
+    selectable_sources: bool = False,
+    include_support: bool = True,
 ) -> None:
     """Render answer content without creating a chat-message container."""
 
@@ -637,6 +759,16 @@ def _render_answer_content(
     with st.container(key=answer_key):
         st.markdown(answer.answer)
     render_answer_trust_caption(answer)
+    render_cited_sources(
+        answer,
+        active_case_name=active_case_name,
+        answer_key=answer_key,
+        message_index=message_index,
+        selectable=selectable_sources,
+    )
+
+    if not include_support:
+        return
 
     excel_ids = {source.file_id for source in answer.sources if source.excel_provenance is not None and source.file_id}
     quote_groups = [
@@ -663,7 +795,75 @@ def _render_answer_content(
                 )
 
 
-def render_chat_history(messages: list[dict]) -> None:
+def render_contextual_support(
+    answer: VDRAnswer,
+    *,
+    active_case_name: str | None = None,
+    selected_source_index: int | None = None,
+) -> None:
+    """Render evidence and verified quotations for one selected answer."""
+
+    evidence_sources = [
+        (index, source)
+        for index, source in enumerate(answer.sources)
+        if _has_useful_evidence(source)
+    ]
+    st.markdown("### Evidence")
+    if evidence_sources:
+        st.markdown(FORMATTED_SOURCE_EXCERPTS_DISCLOSURE)
+        for source_index, source in evidence_sources:
+            breadcrumb = format_source_breadcrumb(
+                source.display_name,
+                active_case_name,
+            )
+            with st.expander(
+                breadcrumb,
+                expanded=(
+                    source_index == selected_source_index
+                    if selected_source_index is not None
+                    else source_index == evidence_sources[0][0]
+                ),
+            ):
+                _render_evidence_views(source)
+    else:
+        st.caption("No selected evidence excerpts are available for this answer.")
+
+    st.markdown("### Verified quotations")
+    if answer.verified_quotes:
+        excel_ids = {
+            source.file_id
+            for source in answer.sources
+            if source.excel_provenance is not None and source.file_id
+        }
+        for quote in answer.verified_quotes:
+            with st.container(border=True):
+                st.text(f'“{quote.text}”', width="stretch")
+                source_name = format_source_breadcrumb(
+                    quote.source_display_name,
+                    active_case_name,
+                )
+                source_kind = (
+                    "Excel-derived excerpt · "
+                    if quote.file_id in excel_ids
+                    else ""
+                )
+                st.caption(f"{source_kind}{source_name}")
+    else:
+        st.caption("No verified quotations were returned for this answer.")
+
+    if answer.warnings:
+        st.divider()
+        for warning in answer.warnings:
+            st.warning(warning)
+
+
+def render_chat_history(
+    messages: list[dict],
+    *,
+    active_case_name: str | None = None,
+    include_support: bool = True,
+    selectable_sources: bool = False,
+) -> None:
     """Render structured and legacy conversation history."""
 
     for index, message in enumerate(messages):
@@ -675,13 +875,33 @@ def render_chat_history(messages: list[dict]) -> None:
                 except ValidationError:
                     st.markdown(message["content"])
                 else:
-                    _render_answer_content(answer, answer_key=f"vdr-answer-history-{index}")
+                    _render_answer_content(
+                        answer,
+                        answer_key=f"vdr-answer-history-{index}",
+                        active_case_name=active_case_name,
+                        message_index=index,
+                        selectable_sources=selectable_sources,
+                        include_support=include_support,
+                    )
             else:
                 st.markdown(message["content"])
 
 
-def render_answer(answer: VDRAnswer) -> None:
+def render_answer(
+    answer: VDRAnswer,
+    *,
+    active_case_name: str | None = None,
+    message_index: int | None = None,
+    include_support: bool = True,
+    selectable_sources: bool = False,
+) -> None:
     """Render a validated assistant answer."""
 
     with st.chat_message("assistant"):
-        _render_answer_content(answer)
+        _render_answer_content(
+            answer,
+            active_case_name=active_case_name,
+            message_index=message_index,
+            include_support=include_support,
+            selectable_sources=selectable_sources,
+        )
