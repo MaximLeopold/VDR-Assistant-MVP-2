@@ -49,14 +49,12 @@ def render_sidebar(active_case_name: str, active_mode: str) -> SidebarActions:
         width="stretch",
         key="show_case_management",
     )
-    reset_chat = False
-    if active_mode == "qa":
-        reset_chat = st.sidebar.button(
-            "Reset Q&A conversation",
-            help="Clear the current conversation history.",
-            width="stretch",
-            key="reset_active_case_chat",
-        )
+    reset_chat = st.sidebar.button(
+        "Reset conversation",
+        help="Clear the conversation for this VDR across all work modes.",
+        width="stretch",
+        key="reset_active_case_chat",
+    )
 
     return SidebarActions(
         work_mode=selected_mode,

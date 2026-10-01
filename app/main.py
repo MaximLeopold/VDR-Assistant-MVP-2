@@ -74,23 +74,13 @@ def _render_source_boundary(mode: str) -> None:
         st.caption(definition.description)
 
 
-def _render_placeholder_mode(mode: str, active_case_name: str) -> None:
+def _render_placeholder_mode(mode: str) -> None:
     definition = WORK_MODES[mode]
-    render_page_header(
-        definition.label,
-        definition.description,
-        eyebrow=f"{active_case_name} · Work mode",
-    )
-    _render_source_boundary(mode)
     with st.container(border=True, key="placeholder-mode"):
-        st.markdown("### Coming soon")
+        st.markdown(f"### {definition.label} · Coming soon")
         st.write(
-            "This workspace is already represented in the product navigation so "
-            "its future source boundary and purpose remain clear."
-        )
-        st.caption(
-            "No model, retrieval, calculation, or external-research operation is "
-            "started from this placeholder."
+            "Your conversation stays here across work modes. "
+            "Switch to Q&A to continue asking questions about this VDR."
         )
 
 
@@ -253,30 +243,27 @@ if not active_case.is_ready:
     )
     st.stop()
 
-if mode != "qa":
-    _render_placeholder_mode(mode, active_case_name)
-    st.stop()
+if mode == "qa":
+    missing_settings = validate_settings()
+    if missing_settings:
+        st.error(
+            "Missing required environment variables:\n\n"
+            + "\n".join(missing_settings)
+        )
+        st.stop()
 
-missing_settings = validate_settings()
-if missing_settings:
-    st.error(
-        "Missing required environment variables:\n\n"
-        + "\n".join(missing_settings)
-    )
-    st.stop()
-
-try:
-    active_vector_store, active_manifest = active_case_qa_inputs(active_case)
-except ActiveCaseError as error:
-    st.error(f"{active_case_name} cannot be opened: {error}")
-    st.stop()
+    try:
+        active_vector_store, active_manifest = active_case_qa_inputs(active_case)
+    except ActiveCaseError as error:
+        st.error(f"{active_case_name} cannot be opened: {error}")
+        st.stop()
 
 render_page_header(
-    "Ask the VDR",
-    "Ask questions and inspect the exact documents and evidence behind each answer.",
-    eyebrow=f"{active_case_name} · Q&A",
+    "VDR conversation",
+    WORK_MODES[mode].description,
+    eyebrow=f"{active_case_name} · {WORK_MODES[mode].label}",
 )
-_render_source_boundary("qa")
+_render_source_boundary(mode)
 
 workspace_column, support_column = st.columns(
     [2.15, 1],
@@ -284,45 +271,57 @@ workspace_column, support_column = st.columns(
 )
 
 with workspace_column:
-    render_chat_history(
-        st.session_state.messages,
-        active_case_name=active_case_name,
-        include_support=False,
-        selectable_sources=True,
+    conversation = st.container(key="vdr-conversation")
+    with conversation:
+        render_chat_history(
+            st.session_state.messages,
+            active_case_name=active_case_name,
+            include_support=False,
+            selectable_sources=True,
+        )
+
+    if mode != "qa":
+        _render_placeholder_mode(mode)
+
+    question = st.chat_input(
+        "Ask a question about the VDR...",
+        key="vdr-question-input",
+        disabled=mode != "qa",
     )
 
-    question = st.chat_input("Ask a question about the VDR...")
-
-    if question:
+    if question and mode == "qa":
         user_message = {
             "role": "user",
             "content": question,
         }
         st.session_state.messages.append(user_message)
 
-        with st.chat_message("user"):
-            st.markdown(question)
+        # Append new turns inside the same container, above the input.
+        with conversation:
+            with st.chat_message("user"):
+                st.markdown(question)
 
-        with st.spinner("Searching VDR..."):
-            answer = run_qa_chain(
-                question=question,
-                vector_store_id=active_vector_store,
-                messages=st.session_state.messages,
-                manifest=active_manifest,
-            )
+            with st.spinner("Searching VDR..."):
+                answer = run_qa_chain(
+                    question=question,
+                    vector_store_id=active_vector_store,
+                    messages=st.session_state.messages,
+                    manifest=active_manifest,
+                )
 
         assistant_message = build_assistant_message(answer)
         st.session_state.messages.append(assistant_message)
         st.session_state.last_answer = answer
         select_latest_support(st.session_state, st.session_state.messages)
 
-        render_answer(
-            answer,
-            active_case_name=active_case_name,
-            message_index=len(st.session_state.messages) - 1,
-            include_support=False,
-            selectable_sources=True,
-        )
+        with conversation:
+            render_answer(
+                answer,
+                active_case_name=active_case_name,
+                message_index=len(st.session_state.messages) - 1,
+                include_support=False,
+                selectable_sources=True,
+            )
 
 selected_answer, _, selected_source_index = resolve_selected_support(
     st.session_state,

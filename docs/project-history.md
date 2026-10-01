@@ -90,6 +90,14 @@ The project owner accepted implementation commit `c973377fe0cbcfbd257c3a1a7bbaea
 
 The team-member laptop fallback is now documented for a copied sealed case and its existing OpenAI search resources. It remains a local setup path, not shared hosting, authentication, or role-aware access architecture.
 
+## October 1: frontend cleanup was accepted
+
+Manual VDR testing exposed a question input that appeared between turns after submission and a contextual panel that omitted cited sources without selected verified excerpts. The cleanup keeps all conversation messages above the input and uses the complete answer-level citation list in the contextual panel, with an explicit message for unavailable verified excerpts.
+
+Q&A, Analyst, Researcher, and Summarize now show the same session-local case conversation and selected answer support. Only Q&A accepts questions; the other modes retain Coming soon notices and no backend. Reset conversation is available in every mode. Case isolation and the existing retrieval, verification, release, and ingestion contracts remain unchanged.
+
+Validation comprised 142 focused UI tests and the full suite of 1,009 network-blocked offline tests. The project owner completed manual testing, accepted the cleanup on 1 October 2026, and authorized its commit and push to `Accepted-Development-Baseline`. The implementation is recorded in the commit titled `Fix conversation layout and cited-source visibility`. No agent-run live OpenAI operations were performed.
+
 ## Accepted boundaries and future work
 
 The v8 shared-instance suggestion to disable ingestion was provisional. V11 narrowed the operating assumption toward a small number of selected authorized ingestion operators rather than team-wide management access. The milestone sequence and selected-operator requirement are accepted, while the implementation architecture remains open and requires dedicated options analysis and an explicit design decision. Earlier hosting, persistence, and write-coordination proposals do not select technologies or mechanisms. SharePoint integration is a later milestone whose role in the future architecture remains to be designed.

@@ -1421,7 +1421,7 @@ def test_source_breadcrumb_includes_case_and_full_resolved_path(
 
 @pytest.mark.parametrize("replay", [False, True])
 @pytest.mark.parametrize("empty_status", ["legacy", "completed"])
-def test_mixed_sources_keep_all_citations_but_only_useful_central_evidence(
+def test_mixed_sources_keep_all_citations_and_identify_unavailable_evidence(
     monkeypatch, replay, empty_status,
 ) -> None:
     fake_st = FakeStreamlit()
@@ -1472,8 +1472,9 @@ def test_mixed_sources_keep_all_citations_but_only_useful_central_evidence(
         label for label in fake_st.expander_labels if label != "Show 1 more"
     ]
     assert evidence_expanders == [
-        source.display_name for source in [best, additional, structured]
+        source.display_name for source in sources
     ]
+    assert "No verified evidence excerpts are available for this cited source." in fake_st.caption_calls
     assert ("Complementary context.", {"width": "stretch"}) in fake_st.text_calls
     assert fake_st.metric_calls
     assert fake_st.table_calls
@@ -1487,6 +1488,58 @@ def test_mixed_sources_keep_all_citations_but_only_useful_central_evidence(
     assert disclosure_index < fake_st.events.index(
         ("expander", evidence_expanders[0])
     )
+
+
+def test_legacy_citation_only_panel_lists_sources_without_inventing_evidence(
+    monkeypatch,
+) -> None:
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(chat, "st", fake_st)
+    answer = VDRAnswer(
+        answer="Historical answer", source_files=["One.pdf", "Two.pdf", "One.pdf"],
+    )
+
+    chat.render_contextual_support(answer)
+
+    assert fake_st.expander_labels == ["One.pdf", "Two.pdf"]
+    assert [kwargs["expanded"] for _, kwargs in fake_st.expander_calls] == [True, False]
+    assert fake_st.caption_calls.count(
+        "No verified evidence excerpts are available for this cited source."
+    ) == 2
+    assert not fake_st.tabs_calls
+    assert chat.FORMATTED_SOURCE_EXCERPTS_DISCLOSURE not in fake_st.markdown_calls
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_panel_keeps_all_six_cited_sources_and_opens_selected_empty_source(
+    monkeypatch, replay,
+) -> None:
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(chat, "st", fake_st)
+    sources = [structured_answer().sources[0]] + [
+        SourceReference(
+            file_id=f"file-{index}", display_name=f"Document {index}.pdf",
+            evidence_selection_status="completed",
+        )
+        for index in range(2, 7)
+    ]
+    answer = VDRAnswer(answer="Supported answer", sources=sources)
+    if replay:
+        answer = VDRAnswer.model_validate(
+            chat.build_assistant_message(answer)["vdr_answer"]
+        )
+    original = answer.model_dump(mode="json")
+
+    chat.render_contextual_support(answer, selected_source_index=5)
+
+    assert fake_st.expander_labels == [source.display_name for source in sources]
+    assert [kwargs["expanded"] for _, kwargs in fake_st.expander_calls] == [
+        False, False, False, False, False, True,
+    ]
+    assert fake_st.caption_calls.count(
+        "No verified evidence excerpts are available for this cited source."
+    ) == 5
+    assert answer.model_dump(mode="json") == original
 
 
 def test_additional_only_has_no_missing_best_state_and_preserves_raw_mapping(monkeypatch):

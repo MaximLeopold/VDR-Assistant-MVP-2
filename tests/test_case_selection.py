@@ -11,6 +11,8 @@ from src.context.conversation_context import build_conversation_context
 from src.ingestion.manifest import VDRManifest
 from src.ingestion.manifest_persistence import create_manifest
 from src.schemas.answer import VDRAnswer
+from src.schemas.evidence import SourceReference, VerifiedEvidenceExcerpt
+from src.ui.navigation import SUPPORT_MESSAGE_INDEX_KEY, SUPPORT_SOURCE_INDEX_KEY
 from src.ui import case_selection, sidebar
 
 
@@ -63,6 +65,129 @@ def write_registry(path: Path, cases: list[dict]) -> None:
 
 def button_with_label(app: AppTest, label: str):
     return next(button for button in app.button if button.label == label)
+
+
+@pytest.fixture
+def chat_app(tmp_path: Path, monkeypatch):
+    vdr_folder = make_registered_case(
+        tmp_path, "case-a", "Synthetic Case", "vs_synthetic",
+    )
+    registry_path = tmp_path / "cases.json"
+    write_registry(
+        registry_path,
+        [{"case_id": "case-a", "vdr_folder": str(vdr_folder)}],
+    )
+    monkeypatch.setattr(settings, "CASE_REGISTRY_PATH", str(registry_path))
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "offline-test-key")
+    calls = []
+
+    def fake_qa(**kwargs):
+        calls.append(kwargs)
+        return VDRAnswer(
+            answer=f"Answer {len(calls)}",
+            sources=[
+                SourceReference(
+                    file_id=f"file-synthetic-{index}",
+                    display_name=f"VDR → Folder → Document {index}.pdf",
+                    evidence_selection_status="completed",
+                    evidence=["Synthetic support."] if index == 1 else [],
+                    selected_evidence=[VerifiedEvidenceExcerpt(
+                        role="best_support", passage_index=0,
+                        text="Synthetic support.",
+                    )] if index == 1 else [],
+                )
+                for index in range(1, 7)
+            ],
+        )
+
+    monkeypatch.setattr("src.chains.qa_chain.run_qa_chain", fake_qa)
+    app = AppTest.from_file("app/main.py").run()
+    button_with_label(app, "Open VDR Workspace").click().run()
+    assert not app.exception
+    return app, calls
+
+
+def test_chat_input_stays_after_latest_answer_on_submit_and_rerun(chat_app):
+    app, calls = chat_app
+    for turn in range(1, 3):
+        app.chat_input[0].set_value(f"Question {turn}").run()
+        assert not app.exception
+        assert len(calls) == turn
+        elements = list(app.main)
+        input_index = next(
+            index for index, element in enumerate(elements)
+            if element.type == "chat_input"
+        )
+        answer_index = next(
+            index for index, element in enumerate(elements)
+            if element.type == "markdown" and element.value == f"Answer {turn}"
+        )
+        assert answer_index < input_index
+        app.run()
+        assert not app.exception
+        elements = list(app.main)
+        assert max(
+            index for index, element in enumerate(elements)
+            if element.type == "chat_message"
+        ) < next(
+            index for index, element in enumerate(elements)
+            if element.type == "chat_input"
+        )
+        assert len(calls) == turn
+
+
+def test_work_modes_share_visible_history_and_only_qa_accepts_questions(chat_app):
+    app, calls = chat_app
+    app.chat_input[0].set_value("Who are the competitors?").run()
+    messages = app.session_state["messages"]
+    support_index = app.session_state[SUPPORT_MESSAGE_INDEX_KEY]
+
+    for label in ["Researcher", "Analyst", "Summarize", "Q&A"]:
+        button_with_label(app, label).click().run()
+        assert not app.exception
+        assert app.session_state["messages"] == messages
+        assert app.session_state[SUPPORT_MESSAGE_INDEX_KEY] == support_index
+        assert [message.name for message in app.chat_message] == ["user", "assistant"]
+        assert any(item.value == "Answer 1" for item in app.markdown)
+        assert any(item.value == "### Evidence" for item in app.markdown)
+        assert app.chat_input[0].disabled is (label != "Q&A")
+        assert len(calls) == 1
+
+    app.chat_input[0].set_value("Tell me more about those companies.").run()
+    assert not app.exception
+    assert len(calls) == 2
+    assert "Who are the competitors?" in build_conversation_context(calls[-1]["messages"])
+
+    button_with_label(app, "Researcher").click().run()
+    button_with_label(app, "Reset conversation").click().run()
+    assert not app.exception
+    assert app.session_state["messages"] == []
+    assert app.session_state["last_answer"] is None
+    assert app.session_state[SUPPORT_MESSAGE_INDEX_KEY] is None
+    assert len(calls) == 2
+    button_with_label(app, "Q&A").click().run()
+    assert not app.chat_message
+
+
+def test_more_sources_can_select_sixth_source_of_a_historical_answer(chat_app):
+    app, calls = chat_app
+    app.chat_input[0].set_value("Question 1").run()
+    app.chat_input[0].set_value("Question 2").run()
+    next(
+        button for button in app.button
+        if button.key == "support-vdr-answer-history-1-5"
+    ).click().run()
+
+    assert not app.exception
+    assert app.session_state[SUPPORT_MESSAGE_INDEX_KEY] == 1
+    assert app.session_state[SUPPORT_SOURCE_INDEX_KEY] == 5
+    source_expanders = [
+        expander for expander in app.expander
+        if expander.label.startswith("Synthetic Case → Folder → Document")
+    ]
+    assert len(source_expanders) == 6
+    assert source_expanders[-1].proto.expanded
+    assert len(calls) == 2
 
 
 def test_startup_initializes_with_no_selected_case() -> None:
@@ -307,7 +432,7 @@ def test_active_sidebar_shows_case_name_without_vector_store_override(
         "Researcher",
         "Summarize",
         "Case Management & Ingestion",
-        "Reset Q&A conversation",
+        "Reset conversation",
     ]
 
 

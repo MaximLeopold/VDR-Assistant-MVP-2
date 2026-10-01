@@ -803,17 +803,21 @@ def render_contextual_support(
 ) -> None:
     """Render evidence and verified quotations for one selected answer."""
 
-    evidence_sources = [
-        (index, source)
-        for index, source in enumerate(answer.sources)
-        if _has_useful_evidence(source)
-    ]
+    entries = _cited_source_entries(answer)
+    default_entry = next(
+        (
+            entry for entry in entries
+            if entry[1] is not None and _has_useful_evidence(answer.sources[entry[1]])
+        ),
+        entries[0] if entries else None,
+    )
     st.markdown("### Evidence")
-    if evidence_sources:
+    if any(_has_useful_evidence(source) for source in answer.sources):
         st.markdown(FORMATTED_SOURCE_EXCERPTS_DISCLOSURE)
-        for source_index, source in evidence_sources:
+    if entries:
+        for display_name, source_index in entries:
             breadcrumb = format_source_breadcrumb(
-                source.display_name,
+                display_name,
                 active_case_name,
             )
             with st.expander(
@@ -821,10 +825,19 @@ def render_contextual_support(
                 expanded=(
                     source_index == selected_source_index
                     if selected_source_index is not None
-                    else source_index == evidence_sources[0][0]
+                    else (display_name, source_index) == default_entry
                 ),
             ):
-                _render_evidence_views(source)
+                source = (
+                    answer.sources[source_index]
+                    if source_index is not None else None
+                )
+                if source is not None and _has_useful_evidence(source):
+                    _render_evidence_views(source)
+                else:
+                    st.caption(
+                        "No verified evidence excerpts are available for this cited source."
+                    )
     else:
         st.caption("No selected evidence excerpts are available for this answer.")
 

@@ -1,6 +1,6 @@
 # Project status
 
-Reviewed: 29 September 2026.
+Reviewed: 1 October 2026.
 
 This document owns mutable project state and dated acceptance results. Read the [development guide](development.md), [architecture](architecture/qa-architecture.md), and [history](project-history.md) for procedures, behavior, and rationale.
 
@@ -10,24 +10,35 @@ This document owns mutable project state and dated acceptance results. Read the 
 | --- | --- |
 | Development/default baseline | `Accepted-Development-Baseline` |
 | Codex Skills Workflow | Complete; all six repo-local skills accepted, including milestone-handover CREATE MODE |
-| Accepted implementation commit | `c973377fe0cbcfbd257c3a1a7bbaea3a76ef1b88` |
+| Frontend redesign implementation commit | `c973377fe0cbcfbd257c3a1a7bbaea3a76ef1b88` |
 | Streamlit frontend redesign | Accepted 29 September 2026 |
+| Frontend cleanup | Accepted 1 October 2026 |
 | Excel Searchable Knowledge | Accepted |
 | Resilient Ingestion & Recovery | Accepted |
-| Current full offline regression | **1,003 network-blocked tests passed** for the frontend redesign milestone |
-| Frontend manual acceptance | Landing, workspace, placeholders, Case Management & Ingestion, evidence layout, and responsive behavior accepted |
-| Live frontend Q&A rerun | Not performed for this UI-only milestone |
+| Current full offline regression | **1,009 network-blocked tests passed** for the frontend cleanup milestone |
+| Frontend manual acceptance | Frontend redesign accepted 29 September; cleanup manual testing completed and accepted 1 October 2026 |
+| Live frontend Q&A rerun | No agent-run live OpenAI operations for the cleanup; project owner completed manual VDR testing |
 | Historical Excel/ingestion offline acceptance | **986 tests passed**, after the attachment-timeout correction |
 | Full live ingestion acceptance | **86/86 required searchable targets** |
 | Live Excel Q&A acceptance | Workbook/worksheet retrieval and citations accepted |
 | Next product milestone | **Shared Team Access** — architecture/design TBD |
 | Following milestone | **SharePoint integration** — architecture/design TBD |
 
-The accepted implementation commit identifies the reviewed frontend implementation. Later documentation or repository-management commits may advance repository HEAD without changing that implementation reference.
+The frontend redesign implementation commit identifies the original reviewed redesign. The subsequent accepted frontend cleanup is recorded below and in the commit titled `Fix conversation layout and cited-source visibility`. Later documentation or repository-management commits may advance repository HEAD without changing these implementation references.
 
 The acceptance results are recorded in the accepted v11 milestone handover, dated 10 September 2026, sections 16 and 31–37; the branch and commit reflect subsequently verified Git state. The documentation review did not rerun the offline suite, live ingestion, or live Excel Q&A acceptance. These records are not a continuously monitored remote count or a claim that every workbook feature has been live-tested. Handover identifiers and archival status are listed in the [source index](archive/handovers/README.md).
 
 The resilient-ingestion implementation report records an earlier 981-test state. After the attachment-timeout correction and its additional validation, the authoritative final offline suite recorded in v11 was 986 passing tests. Earlier Excel and handover totals describe earlier revisions.
+
+## Frontend cleanup — accepted, 1 October 2026
+
+Manual VDR testing identified an input-position issue and a discrepancy between cited-source counts and contextual-panel entries. The cleanup keeps submitted questions and new answers in one conversation container above the input. The contextual panel now lists every cited source from the answer summary, including sources reached through Show more; sources without selected verified excerpts show an explicit unavailable-excerpts message. The answer-wide Best-support release rule and retrieved/verified payloads are unchanged.
+
+Q&A, Analyst, Researcher, and Summarize now display one shared case conversation and the selected answer's support. Only Q&A accepts questions. Other modes retain Coming soon notices with a disabled input; no external-research or analytical backend was added. Reset conversation is available in every mode. History remains session-local and is cleared when the active case is closed or changed.
+
+Validation passed: **142 network-blocked UI tests**, followed by the full suite of **1,009 network-blocked tests**. New regressions reproduced the input-order and missing-panel-source issues before implementation, then passed after the fixes. The checks include repeated questions and reruns, shared visible history across every work mode, reset behavior, historical sixth-source selection, and citation-only replay. Python syntax checks, 44 relative repository links, and diff/whitespace checks passed during validation. The application and test files were confirmed unchanged from the fully tested revision before committing.
+
+The project owner confirmed that manual testing was complete and accepted on 1 October 2026, and authorized committing and pushing the cleanup to `Accepted-Development-Baseline`. No agent-run live OpenAI operations were performed. The owner's acceptance does not provide a separate itemized live-run transcript or establish additional retrieval/ingestion acceptance beyond this UI cleanup.
 
 ## Frontend redesign — accepted, 29 September 2026
 
