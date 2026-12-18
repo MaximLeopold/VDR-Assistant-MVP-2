@@ -135,12 +135,12 @@ class VDRFileRecord(RemoteState):
         return self
 
 
-class VDRManifest(BaseModel):
+class VDRManifest(BaseModel): #Pydantic data model for VDR manifest - metadata about case and its files 
     schema_version: Literal[2]
     case_name: str
     root_path: str | None = None
     vector_store_id: str | None = None
-    snapshot_state: Literal["preparing", "sealed"] = "preparing"
+    snapshot_state: Literal["preparing", "sealed"] = "preparing" #snapshot state of VDR can take one of those two values
     created_at: datetime
     updated_at: datetime
     files: list[VDRFileRecord]

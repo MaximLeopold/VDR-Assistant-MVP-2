@@ -1,9 +1,9 @@
 """Streamlit entry point for the VDR Assistant."""
 
-from pathlib import Path
-import sys
+from pathlib import Path #Standard python library for working with filesystem paths
+import sys #Standard python library - gives code access to system specific variables and functions 
 
-import streamlit as st
+import streamlit as st #Frontend framework import for web app
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -301,12 +301,12 @@ with workspace_column:
             with st.chat_message("user"):
                 st.markdown(question)
 
-            with st.spinner("Searching VDR..."):
-                answer = run_qa_chain(
-                    question=question,
-                    vector_store_id=active_vector_store,
-                    messages=st.session_state.messages,
-                    manifest=active_manifest,
+            with st.spinner("Searching VDR..."): #loading symbol and message while answer generation 
+                answer = run_qa_chain( #Core function that runs question answering chain and returns answers to user (core functionality of the app)
+                    question=question, #what the user just asked
+                    vector_store_id=active_vector_store, #which searchable vector store to use for answering
+                    messages=st.session_state.messages, #session variables e.g. conversation history (context), active case, last answer, etc. 
+                    manifest=active_manifest, #metadata about case (e.g. which files are in the case etc.)
                 )
 
         assistant_message = build_assistant_message(answer)

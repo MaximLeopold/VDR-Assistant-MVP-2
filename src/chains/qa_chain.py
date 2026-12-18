@@ -62,7 +62,7 @@ STRUCTURED_PROCESSING_FAILED_WARNING = (
 )
 
 
-def _withheld_answer(
+def _withheld_answer( #The function is used when the system cannot provide a valid answer due to processing failures or missing support
     message: str,
     *,
     processing_failed: bool = False,
@@ -81,12 +81,12 @@ def _withheld_answer(
     )
 
 
-def load_qa_prompt() -> str:
+def load_qa_prompt() -> str: #The function loads the Q&A workflow prompt from a markdown file located in the "prompts" directory - reads the content of the file and returns it as a string
     """Load the Q&A workflow prompt from disk."""
     return PROMPT_PATH.read_text(encoding="utf-8")
 
 
-def build_qa_input(
+def build_qa_input( #Function combines the conversation context and the current user question into a single string input for the Q&A workflow
     question: str,
     conversation_context: str,
 ) -> str:
@@ -104,57 +104,59 @@ Current user question:
     return question
 
 
-def run_qa_chain(
+#Main Q&A workflow function and core user-facing functionality of the VDR! 
+def run_qa_chain( #Function orchestrates the entire Q&A workflow! Takes the user's question, the active vector store ID, conversation messages, and an optional manifest as inputs -> returns a VDRAnswer object containing the final answer, source files, quotes, and any warnings or status information
     question: str,
     vector_store_id: str,
-    messages: list[dict] | None = None,
-    manifest: VDRManifest | None = None,
-) -> VDRAnswer:
+    messages: list[dict] | None = None, #List of previous conversation messages stored as list of dictionaries (each dictionary represents a message with role and content) 
+    manifest: VDRManifest | None = None, #Manifest object with metadata about current case selected 
+) -> VDRAnswer: #Expected output of function is a VDRAnswer object containing final answer, source files, quotes, and any warnings or satus info 
     """Run the Q&A workflow against the active VDR vector store."""
 
-    if messages is None:
+    if messages is None: #If loop for previous conversation messages is empty -> initialize as empty list to avoid errors in subsequent code that expects a list of messages 
         messages = []
 
-    conversation_context = build_conversation_context(messages)
+    conversation_context = build_conversation_context(messages) #Here the function builds the conversation context by calling the build_conversation_context function with the list of previous messages -> context is used to provide relevant information to the Q&A workflow (ensures that system can generate answers that are informed by the ongoing conversation)
 
-    qa_input = build_qa_input(
+    qa_input = build_qa_input( 
         question=question,
         conversation_context=conversation_context,
     )
 
-    try:
-        instructions = load_qa_prompt()
+#Try block attempts to execute Q&A workflow -> if intended code execution fails invoke the except block to handle error
+    try: #Try block attempts to execute the Q&A workflow steps 
+        instructions = load_qa_prompt() #Load the Q&A workflow prompt/instructions to guide the LLM in generating answers 
 
-        raw_response = search_vector_store(
+        raw_response = search_vector_store( #Function searches active vector store using user question, vector store ID, and instructions -> returns raw response from OpenAI Responses API
             question=qa_input,
             vector_store_id=vector_store_id,
             instructions=instructions,
         )
 
-        extracted = extract_response_data(raw_response)
-        search_results = extract_search_results(raw_response)
-        resolved_sources = resolve_citations(
-            citations=extracted["citations"],
-            manifest=manifest,
+        extracted = extract_response_data(raw_response) #Function extracts answer text, citations, and retrieved passages from the initial raw response -> returns structured data for further processing
+        search_results = extract_search_results(raw_response) #Function extracts the search results from the raw response -> returns a list of retrieved passages and their associated metadata for further processing
+        resolved_sources = resolve_citations( #Function resolves the citations extracted from the response -> returns a list of resolved source files with their metadata (e.g. display name, file ID, etc.) for further processing
+            citations=extracted["citations"], #Function takes the extracted citations from the response and resolves them against the provided manifest (if available) to ensure that the citations correspond to actual source files in the VDR
+            manifest=manifest, #Here the manifest is passed to the resolve_citations function to provide context about the current case and its associated files -> allows the function to accurately match citations to their corresponding source files in the VDR
         )
-        source_files = [source.display_name for source in resolved_sources]
+        source_files = [source.display_name for source in resolved_sources] #Here the function builds a list of display names for the resolved source files -> this list is used to provide a user-friendly representation of the sources cited in the answer
 
-        validated_answer = validate_answer(
+        validated_answer = validate_answer( #Function validates extracted answer text against resolved sources and search results -> returns a validated answer object that includes the final answer text, source files, quotes, and any warnings or status information
             answer=extracted["answer"],
             source_files=source_files,
             quotes=extracted["quotes"],
             workflow="qa",
         )
 
-        if validated_answer.status != "success":
+        if validated_answer.status != "success": #If loop checks if the validated answer status is not "success" -> if not successful return the validated answer object as is (with warnings or errors) without proceeding to further processing steps
             return validated_answer
 
-        sources = build_source_references(
+        sources = build_source_references( #Functions builds structured source references from resolved sources, citations, and search results -> returns a list of source reference objects that include metadata about each source (e.g. display name, file ID, etc.) for further processing
             citations=extracted["citations"],
             resolved_sources=resolved_sources,
             search_results=search_results,
         )
-        try:
+        try: #Try block attempts to select and verify supporting quotes and evidence presentation -> if failure then invoke except block to handle error and return a withheld answer
             support_scope = build_quote_evidence_scope(sources)
             selector_context = build_recent_selector_context(
                 messages,
@@ -180,13 +182,13 @@ def run_qa_chain(
                 selection=selection,
                 sources=sources,
             )
-        except Exception:
+        except Exception: #The exception -> if error occurs return withheld answer indicating system could not validate supporting material 
             return _withheld_answer(
-                SUPPORT_PROCESSING_FAILED_ANSWER,
-                processing_failed=True,
+                SUPPORT_PROCESSING_FAILED_ANSWER, #Error message for the user
+                processing_failed=True, #Condition indicating processing failed 
             )
 
-        has_best_support = evidence_verification.best_support_count > 0
+        has_best_support = evidence_verification.best_support_count > 0 #Verfication check -> if there are no verified Best support excerpts in the evidence verification results -> return a withheld answer 
         if not has_best_support:
             return _withheld_answer(BEST_SUPPORT_MISSING_ANSWER)
 
@@ -198,7 +200,7 @@ def run_qa_chain(
             }
         )
 
-        # Structured output is optional; keep normal support intact on failure.
+        # Structured output is optional; keep normal support intact on failure
         try:
             presentation_scope = build_evidence_presentation_scope(sources)
             if not presentation_scope:

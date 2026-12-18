@@ -17,17 +17,17 @@ from src.ingestion.manifest import WorksheetCoverage
 TRANSFORMATION_VERSION = "excel_proxy_v1"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True) #Frozen dataclass to define limits for excel processing - cannot be modified after creation
 class ExcelLimits:
-    source_bytes: int = 50 * 1024 * 1024
-    expanded_bytes: int = 256 * 1024 * 1024
-    traversal_cells: int = 1_000_000
-    worksheets: int = 1000
-    proxy_bytes: int = 16 * 1024 * 1024
-    total_bytes: int = 64 * 1024 * 1024
-    elapsed_seconds: float = 120
-    section_bytes: int = 8000
-    column_window: int = 12
+    source_bytes: int = 50 * 1024 * 1024 #Maximum size of excel file (50mb)
+    expanded_bytes: int = 256 * 1024 * 1024 #Maximum size of excel file after extraction (256mb)
+    traversal_cells: int = 1_000_000 #Maximum number of cells to traverse in excel file (1 million)
+    worksheets: int = 1000 #Maximum number of worksheets allowed in excel file (1000)
+    proxy_bytes: int = 16 * 1024 * 1024 #Maximum size of proxy representation of excel file (16mb)
+    total_bytes: int = 64 * 1024 * 1024 #Maximum size of total generated excel file (64mb)
+    elapsed_seconds: float = 120 #Maximum time allowed for excel processing (120 seconds) (decided via live testing)
+    section_bytes: int = 8000 #Maximum size of each section of the proxy representation (8000 bytes)
+    column_window: int = 12 #Maximum number of columns to include in each section of the proxy representation (12 columns) - should be updated 
 
     def __post_init__(self):
         if any(value <= 0 for value in vars(self).values()):

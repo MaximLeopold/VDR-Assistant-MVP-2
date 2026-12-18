@@ -1,5 +1,10 @@
 """Select bounded quotation and evidence candidates in one model call."""
 
+#The model is instructed to select the most relevant passages from the retrieved evidence and quote candidates, while respecting the defined character limits and source constraints
+#Output is structured as a QuoteSelection object, which includes the selected passages and their associated metadata
+#The selection process is designed to prioritize the most relevant and high-quality passages, while ensuring that the final output adheres to the application's constraints on character limits and source counts
+#Module performs model call to OpenAI response API to select best supporting evidence, additional contextual evidence, and direct quotations for the rendered answer 
+
 import json
 import logging
 from pathlib import Path
@@ -16,7 +21,7 @@ from src.retrieval.openai_file_search import get_openai_client
 from src.schemas.evidence import SourceReference
 from src.schemas.quotation import QuoteSelection, SupportSelectionPassage
 
-
+#Internal limitations for the quote selection process -> can be adjusted based on user feedback 
 MAX_SUPPORT_SOURCES = 6
 MAX_SUPPORT_PASSAGES_PER_SOURCE = 6
 MAX_SUPPORT_PASSAGE_CHARS = 3500
@@ -28,7 +33,7 @@ MAX_SUPPORT_CONTEXT_MESSAGES = 4
 MAX_QUOTE_CANDIDATES_TO_PROCESS = 6
 MAX_SUPPORT_OUTPUT_TOKENS = 6000
 
-# Compatibility names retained for integrations that inspect these bounds.
+# Compatibility names retained for integrations that inspect these bounds
 MAX_QUOTE_SOURCES = MAX_SUPPORT_SOURCES
 MAX_QUOTE_PASSAGES_PER_SOURCE = MAX_SUPPORT_PASSAGES_PER_SOURCE
 MAX_QUOTE_PASSAGE_CHARS = MAX_SUPPORT_PASSAGE_CHARS
@@ -38,10 +43,10 @@ MAX_QUOTE_OUTPUT_TOKENS = MAX_SUPPORT_OUTPUT_TOKENS
 PROMPT_PATH = (
     Path(__file__).resolve().parents[1] / "prompts" / "quote_selection.md"
 )
-LOGGER = logging.getLogger(__name__)
+LOGGER = logging.getLogger(__name__) #Logger object created for this module -> used to log warnings and errors during quote selection process
 
 
-def _usable_file_id(value: object) -> str | None:
+def _usable_file_id(value: object) -> str | None: #Function checks if value is a string and not empty or whitespace 
     if not isinstance(value, str):
         return None
     if not value or value.strip() != value:
@@ -49,42 +54,42 @@ def _usable_file_id(value: object) -> str | None:
     return value
 
 
-def build_support_evidence_scope(
-    sources: list[SourceReference],
-) -> list[SupportSelectionPassage]:
+def build_support_evidence_scope( #Function to build the evidence for the quote selection process -> takes a list of SourceReference objects and returns a list of SupportSelectionPassage objects containing bounded passages for each source
+    sources: list[SourceReference], #The list of source references to build the evidence -> each source reference contains a file ID and a list of evidence passages
+) -> list[SupportSelectionPassage]: #The list of support passages to build the evidence -> each support passage contains a file ID, passage index, and bounded text
     """Build a bounded cited-only scope while retaining original indices."""
 
-    passages: list[SupportSelectionPassage] = []
-    included_sources = 0
-    total_chars = 0
+    passages: list[SupportSelectionPassage] = [] #Initialize empty list to hold support passages 
+    included_sources = 0 #Initialize counter for included sources
+    total_chars = 0 #Initialize counter for total characters in the selected passages
 
-    for source in sources:
-        file_id = _usable_file_id(source.file_id)
-        if file_id is None:
-            continue
+    for source in sources: #For loop iterates through each source reference in sources list 
+        file_id = _usable_file_id(source.file_id) #Check if the file ID is usable
+        if file_id is None: #If condition checks if file ID is None -> if true execute continue statement to skip to next iteration of loop -> only process sources with valid file ID
+            continue #If no usable file id is found skip to next iterration of for loop 
 
-        source_passage_count = 0
-        for passage_index, raw_text in enumerate(source.evidence):
-            if not isinstance(raw_text, str):
+        source_passage_count = 0 #Initialize counter for number of passages included for the current source reference
+        for passage_index, raw_text in enumerate(source.evidence): #For loop iterates through each passage in source.evidence list -> extracts the raw text and its index for each passage -> used to build the support passages for the quote selection process
+            if not isinstance(raw_text, str): #If conditions check if raw text is not a string -> if true skip to next iteration of loop 
                 continue
 
-            bounded_text = raw_text[:MAX_SUPPORT_PASSAGE_CHARS]
-            if not bounded_text.strip():
+            bounded_text = raw_text[:MAX_SUPPORT_PASSAGE_CHARS] #Bound the raw text to the maximum allowed passage characters -> ensures that each passage does not exceed the defined character limit for the quote selection process
+            if not bounded_text.strip(): #If bounded text is empty or only whitespace next loop iteration 
                 continue
-            if total_chars + len(bounded_text) > MAX_SUPPORT_TOTAL_PASSAGE_CHARS:
-                return passages
+            if total_chars + len(bounded_text) > MAX_SUPPORT_TOTAL_PASSAGE_CHARS: #If condition checks if the total characters in the selected passages plus the length of the bounded text exceeds the maximum allowed total passage characters -> if true break out of loop -> ensures that the total character limit for the quote selection process is not exceeded
+                return passages #Then return the passages list within the defined character limit 
 
-            passages.append(
+            passages.append( #Append a new support selection passage to the passages list -> contains the file ID, passage index, and bounded text for the current passage -> later used for quote selection process
                 SupportSelectionPassage(
                     file_id=file_id,
                     passage_index=passage_index,
                     text=bounded_text,
                 )
             )
-            total_chars += len(bounded_text)
+            total_chars += len(bounded_text) #Increment the total characters counter by the length of the bounded text -> keeps track of the total number of characters in the selected passages to ensure that it does not exceed the defined character limit for the quote selection process
             source_passage_count += 1
 
-            if source_passage_count == MAX_SUPPORT_PASSAGES_PER_SOURCE:
+            if source_passage_count == MAX_SUPPORT_PASSAGES_PER_SOURCE: #Break out of loop if limit reached for number of passages per sources 
                 break
 
         if source_passage_count:
@@ -92,9 +97,9 @@ def build_support_evidence_scope(
             if included_sources == MAX_SUPPORT_SOURCES:
                 break
 
-    return passages
+    return passages #Return the list of support selection passages
 
-
+#The function prepares recent conversation context for max support content 
 def build_recent_selector_context(
     messages: list[dict],
     current_question: str,
@@ -102,12 +107,12 @@ def build_recent_selector_context(
     """Return at most four prior user/assistant messages for query context."""
 
     eligible: list[tuple[str, str]] = []
-    for message in messages:
+    for message in messages: #For loop iterates through messages in messages list 
         role = message.get("role")
-        content = message.get("content")
-        if role not in {"user", "assistant"} or not isinstance(content, str):
+        content = message.get("content") #Store content of variable in local variable 
+        if role not in {"user", "assistant"} or not isinstance(content, str): #If not a user or assistant message or content is not string skip to next iteration 
             continue
-        if content.strip():
+        if content.strip():#If content is not empty or whitespace only append to eligible list as tuple of role and stripped content 
             eligible.append((role, content.strip()))
 
     if (

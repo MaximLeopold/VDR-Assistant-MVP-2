@@ -14,12 +14,12 @@ from src.config.constants import FALLBACK_ANSWER
 from src.schemas.answer import VDRAnswer
 
 
-def validate_answer(
+def validate_answer( #Primary answer validation function for answer release to user -> takes answer text, list of source files, list of quotes, and workflow type as inputs
     answer: str,
     source_files: list[str],
     quotes: list[str],
     workflow: str = "qa",
-) -> VDRAnswer:
+) -> VDRAnswer: #VDRAnswer object returned containing validated answer text etc. -> later used for rendering final answer to user in app 
     """Validate an extracted answer.
 
     Rules:
@@ -32,7 +32,7 @@ def validate_answer(
         A validated VDRAnswer object.
     """
 
-    if not answer.strip():
+    if not answer.strip(): #If condition checks if answer text is empty or contains only whitespace after stripping -> if true return fallback answer 
         return VDRAnswer(
             answer=FALLBACK_ANSWER,
             source_files=[],
@@ -42,7 +42,7 @@ def validate_answer(
             workflow=workflow,
         )
 
-    if len(source_files) == 0:
+    if len(source_files) == 0: #If conditions checks if number of source files is 0 -> if true return fallback answer (every answer must have at least one source file)
         return VDRAnswer(
             answer=FALLBACK_ANSWER,
             source_files=[],
@@ -52,7 +52,7 @@ def validate_answer(
             workflow=workflow,
         )
 
-    return VDRAnswer(
+    return VDRAnswer( #Return a validated VDRAnswer object -> later used for rendering final answer to user in app 
         answer=answer,
         source_files=source_files,
         quotes=quotes,
